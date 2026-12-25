@@ -1037,7 +1037,7 @@ h1,h2,.voy b,.note-big,.rech b,.prix-val b,.solde b,.origine{font-variant-numeri
     var demandee = new URLSearchParams(location.search).get('lang');
     var gardee = null;
     try { gardee = localStorage.getItem('lda-langue'); } catch (e) {}
-    var candidates = [demandee, gardee].concat(navigator.languages || [navigator.language]);
+    var candidates = [demandee, gardee];  // 25/12 : jamais la langue du navigateur, Google lisait la page en anglais
     for (var i = 0; i < candidates.length; i++){
       var code = (candidates[i] || '').slice(0, 2).toLowerCase();
       if (TEXTES[code]) return code;

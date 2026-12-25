@@ -35,6 +35,66 @@ PRINCIPALES = [("", 1.0)] + [(m, 0.9) for m in (
     "transport", "camping", "recrutement", "communication", "commercial", "solo")] + [
     ("automatisation", 0.7), ("formation", 0.7), ("verdict", 0.6), ("plan-potager", 0.7), ("ressources", 0.7)]
 
+# Images de partage des pages écrites à la main (pastille, titre).
+PARTAGE = {
+    "blackout": ("Série Blackout", "Pourquoi se préparer maintenant"),
+    "panne": ("Série Blackout", "Ton IA sans internet"),
+    "reseau": ("Série Blackout", "Communiquer sans réseau"),
+    "plan": ("Série Blackout", "Ton plan de sauvegarde"),
+    "potager": ("Se nourrir en cas de blackout", "Nourrir deux personnes avec un potager"),
+    "gta": ("GTA 6", "Ta veille GTA 6 en automatique"),
+    "essais": ("Instagram", "Les reels d'essai, notre méthode"),
+    "verifier-un-reel": ("Comparatif", "Vérifier un reel avant d'y croire"),
+    "voix": ("Voix IA", "Cloner ta voix, pas à pas"),
+}
+
+# Guides reliés entre eux : chaque page pointe vers les 3 suivantes de son groupe.
+GROUPES = [
+    ["recuperer", "claude-code", "forfaits", "modeles", "token", "forfaits-equipe", "cowork", "jarvis", "claude-chatgpt", "vscode"],
+    ["prompt", "precise", "meta-prompt", "meta", "hallucination", "contexte", "memoire", "effacer-memoire", "markdown", "claude-md"],
+    ["installer-un-skill", "description-skill", "record-skill", "verifier-un-repo", "mcp", "hooks", "cle-api", "acces-dossiers", "donnees"],
+    ["seo-geo", "seo-ia", "geo", "publier-un-site", "premiere-automatisation", "prospection", "twenty", "signature-contrat", "outils-juridiques", "architecte-paysagiste"],
+    ["reperer-arnaque", "verifier-un-reel", "vrai", "stanford", "rapport-emploi", "promo"],
+    ["montage-ia", "voix", "dictee", "essais", "gta"],
+    ["blackout", "panne", "reseau", "plan", "secours", "potager"],
+]
+
+
+def partage(slug, h, m):
+    """Balises de partage, seulement pour les pages de PARTAGE qui n'en ont pas."""
+    if slug not in PARTAGE or 'property="og:image"' in h:
+        return h
+    e = lambda t: html.escape(t, quote=True)
+    balises = "\n".join([
+        f'<meta property="og:url" content="{SITE}/{slug}">',
+        f'<meta property="og:title" content="{e(PARTAGE[slug][1])}">',
+        f'<meta property="og:description" content="{e(m["desc"])}">',
+        '<meta property="og:type" content="website">',
+        '<meta property="og:site_name" content="Longueur d\'avance">',
+        '<meta property="og:locale" content="fr_FR">',
+        f'<meta property="og:image" content="{SITE}/og/{slug}.png">',
+        '<meta property="og:image:width" content="1200">',
+        '<meta property="og:image:height" content="630">',
+        '<meta name="twitter:card" content="summary_large_image">']) + "\n"
+    return h.replace("</head>", balises + "</head>", 1)
+
+
+def voisins(slug, h, pages):
+    """Bloc « À lire ensuite » juste avant la section de fin. Idempotent."""
+    h = re.sub(r'<section id="a-lire">.*?</section>\n\n?', "", h, flags=re.S)
+    g = next((g for g in GROUPES if slug in g), None)
+    if not g:
+        print("  sans groupe, à ranger dans GROUPES :", slug)
+        return h
+    i = g.index(slug)
+    suite = [s for s in g[i + 1:] + g[:i] if s in pages][:3]
+    liens = "\n".join(
+        f'    <li style="margin-bottom:12px"><a href="/{s}" style="color:inherit;font-weight:700">{html.escape(pages[s][2]["title"], quote=False)}</a></li>'
+        for s in suite)
+    bloc = ('<section id="a-lire">\n  <h2>À lire ensuite</h2>\n  <ul style="padding-left:20px">\n' + liens +
+            '\n    <li><a href="/ressources" style="color:inherit">Tous les guides</a></li>\n  </ul>\n</section>\n\n')
+    return h.replace('<section class="fin">', bloc + '<section class="fin">', 1)
+
 
 def git_date(f, premiere=False):
     args = ["git", "log", "--format=%cs", "--", f.name]
@@ -151,7 +211,8 @@ def sitemap(pages):
 def main(og=False):
     pages = ressources()
     for slug, (f, h, m) in pages.items():
-        neuf = injecter(h, ld(article(slug, f, m)))
+        neuf = voisins(slug, partage(slug, h, m), pages)
+        neuf = injecter(neuf, ld(article(slug, f, m)))
         if neuf != h:
             f.write_text(neuf, encoding="utf-8")
     (ICI / "ressources.html").write_text(page_hub(pages), encoding="utf-8")
@@ -161,6 +222,9 @@ def main(og=False):
         import ressources as gabarit
         gabarit.PAGES["ressources"] = HUB
         gabarit.og(["ressources"])
+        for slug, (pill, titre) in PARTAGE.items():
+            gabarit.PAGES[slug] = {"og_pill": pill, "og_titre": titre}
+        gabarit.og(list(PARTAGE))
 
 
 if __name__ == "__main__":
